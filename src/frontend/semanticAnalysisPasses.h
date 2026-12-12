@@ -354,14 +354,10 @@ class ULongInit : public StaticInit {
 class InitialValue {
   public:
     /**
-     * Default constructor for the initial value class.
+     * Pure virtual destructor for initial values, preventing direct
+     * instantiation of the abstract base class.
      */
-    constexpr InitialValue() = default;
-
-    /**
-     * Default virtual destructor for initial values.
-     */
-    virtual ~InitialValue() = default;
+    virtual ~InitialValue() = 0;
 
     /**
      * Delete the copy constructor for the initial value class.
@@ -372,6 +368,12 @@ class InitialValue {
      * Delete the copy assignment operator for the initial value class.
      */
     constexpr InitialValue &operator=(const InitialValue &) = delete;
+
+  protected:
+    /**
+     * Default constructor for the initial value class.
+     */
+    constexpr InitialValue() = default;
 
     /**
      * Default move constructor for the initial value class.

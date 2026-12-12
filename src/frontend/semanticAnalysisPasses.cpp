@@ -356,6 +356,8 @@ bool isArithmeticType(const AST::Type *type) {
 } // namespace
 
 namespace AST {
+InitialValue::~InitialValue() = default;
+
 /*
  * Start: Functions for the identifier-resolution pass.
  */
@@ -968,7 +970,7 @@ void TypeCheckingPass::typeCheckFileScopeVariableDeclaration(
             std::string(typeid(r).name()));
     }
 
-    auto initialValue = std::make_unique<InitialValue>();
+    std::unique_ptr<InitialValue> initialValue;
 
     if ((declaration->getOptInitializer() != nullptr) &&
         (dynamic_cast<ConstantExpression *>(declaration->getOptInitializer()) !=
@@ -1153,7 +1155,7 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
     else if ((declaration->getOptStorageClass() != nullptr) &&
              (dynamic_cast<StaticStorageClass *>(
                   declaration->getOptStorageClass()) != nullptr)) {
-        auto initialValue = std::make_unique<InitialValue>();
+        std::unique_ptr<InitialValue> initialValue;
         if ((declaration->getOptInitializer() != nullptr) &&
             (dynamic_cast<ConstantExpression *>(
                  declaration->getOptInitializer()) != nullptr)) {
