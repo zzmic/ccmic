@@ -522,22 +522,22 @@ std::unique_ptr<Expression> Parser::parseFactor() {
 }
 
 std::unique_ptr<Constant> Parser::parseConstant() {
-    // 2^63 - 1 = 9223372036854775807LL.
-    constexpr auto MAX_LONG = 9223372036854775807LL;
     // 2^31 - 1 = 2147483647LL.
     constexpr auto MAX_INT = 2147483647LL;
-    // 2^64 - 1 = 18446744073709551615ULL.
-    constexpr unsigned long long MAX_ULONG = 18446744073709551615ULL;
     // 2^32 - 1 = 4294967295ULL.
     constexpr unsigned long long MAX_UINT = 4294967295ULL;
 
+    const auto &tokenValue = (*tokens)[current].value;
     if ((*tokens)[current].type == TokenType::UnsignedIntegerConstant ||
         (*tokens)[current].type == TokenType::UnsignedLongIntegerConstant) {
-        auto constantValue = std::stoull((*tokens)[current].value);
-        if (constantValue > MAX_ULONG) {
+        unsigned long long constantValue = 0;
+        try {
+            constantValue = std::stoull(tokenValue);
+        } catch (const std::out_of_range &) {
             throw std::invalid_argument(
                 "Constant is too large to represent as an unsigned long in "
-                "parseConstant in Parser");
+                "parseConstant in Parser: " +
+                tokenValue);
         }
         if ((*tokens)[current].type == TokenType::UnsignedIntegerConstant) {
             if (constantValue <= MAX_UINT) {
@@ -554,10 +554,14 @@ std::unique_ptr<Constant> Parser::parseConstant() {
             static_cast<unsigned long>(constantValue));
     }
 
-    auto constantValue = std::stoll((*tokens)[current].value);
-    if (constantValue > MAX_LONG) {
-        throw std::invalid_argument("Constant is too large to represent as an "
-                                    "int or long in parseConstant in Parser");
+    long long constantValue = 0;
+    try {
+        constantValue = std::stoll(tokenValue);
+    } catch (const std::out_of_range &) {
+        throw std::invalid_argument(
+            "Constant is too large to represent as an int or long in "
+            "parseConstant in Parser: " +
+            tokenValue);
     }
     if ((*tokens)[current].type == TokenType::IntConstant) {
         if (constantValue <= MAX_INT) {
@@ -566,10 +570,10 @@ std::unique_ptr<Constant> Parser::parseConstant() {
                 static_cast<int>(constantValue));
         }
         consumeToken(TokenType::IntConstant);
-        return std::make_unique<ConstantLong>(constantValue);
+        return std::make_unique<ConstantLong>(static_cast<long>(constantValue));
     }
     consumeToken(TokenType::LongConstant);
-    return std::make_unique<ConstantLong>(constantValue);
+    return std::make_unique<ConstantLong>(static_cast<long>(constantValue));
 }
 
 std::unique_ptr<Expression> Parser::parseExpression(int minPrecedence) {
