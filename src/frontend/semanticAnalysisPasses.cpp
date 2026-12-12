@@ -1469,6 +1469,17 @@ void TypeCheckingPass::typeCheckExpression(Expression *expression) {
         // Set the conditional expression type to the common type.
         conditionalExpression->setExpType(std::move(commonType));
     }
+    else {
+        std::string exprType = "nullptr";
+        if (expression != nullptr) {
+            const auto &r = *expression;
+            exprType = std::string(typeid(r).name());
+        }
+        throw std::logic_error(
+            "Unsupported expression type for type-checking in "
+            "typeCheckExpression in TypeCheckingPass: " +
+            exprType);
+    }
 }
 
 void TypeCheckingPass::typeCheckStatement(
@@ -1552,6 +1563,23 @@ void TypeCheckingPass::typeCheckStatement(
             typeCheckStatement(ifStatement->getElseOptStatement(),
                                enclosingFunctionIdentifier);
         }
+    }
+    else if ((dynamic_cast<BreakStatement *>(statement) != nullptr) ||
+             (dynamic_cast<ContinueStatement *>(statement) != nullptr) ||
+             (dynamic_cast<NullStatement *>(statement) != nullptr)) {
+        // Break, continue, and null statements contain no expressions to
+        // type-check.
+    }
+    else {
+        std::string stmtType = "nullptr";
+        if (statement != nullptr) {
+            const auto &r = *statement;
+            stmtType = std::string(typeid(r).name());
+        }
+        throw std::logic_error(
+            "Unsupported statement type for type-checking in "
+            "typeCheckStatement in TypeCheckingPass: " +
+            stmtType);
     }
 }
 
