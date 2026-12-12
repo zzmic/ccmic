@@ -170,20 +170,25 @@ IRGenerator::generateIR(const AST::Program &astProgram) {
             // Find the global attribute of the function declaration in the
             // frontend symbol table and set the global flag.
             bool global = false;
-            if (frontendSymbolTable->contains(identifier)) {
-                auto &symbolEntry = (*frontendSymbolTable)[identifier];
-                if (auto *functionAttribute =
-                        dynamic_cast<AST::FunctionAttribute *>(
+            if (const auto symbolIt = frontendSymbolTable->find(identifier);
+                symbolIt != frontendSymbolTable->end()) {
+                const auto &symbolEntry = symbolIt->second;
+                if (const auto *functionAttribute =
+                        dynamic_cast<const AST::FunctionAttribute *>(
                             symbolEntry.second.get())) {
                     global = functionAttribute->isGlobal();
                 }
                 else {
-                    const auto &r = *symbolEntry.second;
+                    std::string attrType = "nullptr";
+                    if (symbolEntry.second != nullptr) {
+                        const auto &r = *symbolEntry.second;
+                        attrType = std::string(typeid(r).name());
+                    }
                     throw std::logic_error(
                         "Function attribute not found in frontendSymbolTable "
                         "while generating IR instructions for function "
                         "definition in generateIR in IRGenerator: " +
-                        std::string(typeid(r).name()));
+                        attrType);
                 }
             }
             else {
@@ -228,35 +233,47 @@ IRGenerator::generateIR(const AST::Program &astProgram) {
             // If the function needs an implicit return, add it.
             if (needsImplicitReturn) {
                 // Get the function's return type from the symbol table.
-                auto *functionType =
-                    (*frontendSymbolTable)[identifier].first.get();
-                auto *functionTypePtr =
-                    dynamic_cast<AST::FunctionType *>(functionType);
-                if (functionTypePtr != nullptr) {
-                    const auto &returnType = functionTypePtr->getReturnType();
-
-                    // Create a constant value based on the return type.
-                    std::unique_ptr<IR::Value> returnValue;
-                    if (dynamic_cast<const AST::LongType *>(&returnType) !=
-                        nullptr) {
-                        returnValue = std::make_unique<IR::ConstantValue>(
-                            std::make_unique<AST::ConstantLong>(0L));
-                    }
-                    else {
-                        // This case usually corresponds to int, unsigned int,
-                        // unsigned long.
-                        // For void functions, we don't need to return anything,
-                        // but we still need a return instruction for proper
-                        // function termination.
-                        returnValue = std::make_unique<IR::ConstantValue>(
-                            std::make_unique<AST::ConstantInt>(0));
-                    }
-
-                    // Add the implicit return instruction.
-                    instructions->emplace_back(
-                        std::make_unique<IR::ReturnInstruction>(
-                            std::move(returnValue)));
+                const auto symbolIt = frontendSymbolTable->find(identifier);
+                if (symbolIt == frontendSymbolTable->end()) {
+                    throw std::logic_error(
+                        "Function not found in frontendSymbolTable while "
+                        "generating implicit return in generateIR in "
+                        "IRGenerator: " +
+                        identifier);
                 }
+                const auto *functionTypePtr =
+                    dynamic_cast<const AST::FunctionType *>(
+                        symbolIt->second.first.get());
+                if (functionTypePtr == nullptr) {
+                    throw std::logic_error(
+                        "Function type not found in frontendSymbolTable while "
+                        "generating implicit return in generateIR in "
+                        "IRGenerator: " +
+                        identifier);
+                }
+                const auto &returnType = functionTypePtr->getReturnType();
+
+                // Create a constant value based on the return type.
+                std::unique_ptr<IR::Value> returnValue;
+                if (dynamic_cast<const AST::LongType *>(&returnType) !=
+                    nullptr) {
+                    returnValue = std::make_unique<IR::ConstantValue>(
+                        std::make_unique<AST::ConstantLong>(0L));
+                }
+                else {
+                    // This case usually corresponds to int, unsigned int,
+                    // unsigned long.
+                    // For void functions, we don't need to return anything,
+                    // but we still need a return instruction for proper
+                    // function termination.
+                    returnValue = std::make_unique<IR::ConstantValue>(
+                        std::make_unique<AST::ConstantInt>(0));
+                }
+
+                // Add the implicit return instruction.
+                instructions->emplace_back(
+                    std::make_unique<IR::ReturnInstruction>(
+                        std::move(returnValue)));
             }
 
             // Create a new IR function definition with the function identifier,
@@ -732,8 +749,10 @@ std::unique_ptr<IR::Value> IRGenerator::generateIRInstruction(
         }
         // Add the result variable to the frontend symbol table with the type of
         // the conditional expression's result.
-        (*frontendSymbolTable)[resultLabel] = std::make_pair(
-            cloneType(resultType), std::make_unique<AST::LocalAttribute>());
+        frontendSymbolTable->insert_or_assign(
+            resultLabel,
+            std::make_pair(cloneType(resultType),
+                           std::make_unique<AST::LocalAttribute>()));
 
         auto resultValue = std::make_unique<IR::VariableValue>(resultLabel);
         generateIRCopyInstruction(
@@ -782,9 +801,9 @@ std::unique_ptr<IR::VariableValue> IRGenerator::generateIRUnaryInstruction(
 
     // Add the temporary variable to the frontend symbol table with the type
     // of the expression and local attribute.
-    (*frontendSymbolTable)[tmpName] =
-        std::make_pair(cloneType(unaryExpr->getExpType()),
-                       std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        tmpName, std::make_pair(cloneType(unaryExpr->getExpType()),
+                                std::make_unique<AST::LocalAttribute>()));
 
     // Create a variable value for the temporary variable.
     auto dst = std::make_unique<IR::VariableValue>(tmpName);
@@ -854,9 +873,9 @@ IRGenerator::generateIRInstructionWithLogicalAnd(
     auto resultLabel = generateIRResultLabel();
 
     // Add the result variable to the frontend symbol table with type int.
-    (*frontendSymbolTable)[resultLabel] =
-        std::make_pair(std::make_unique<AST::IntType>(),
-                       std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        resultLabel, std::make_pair(std::make_unique<AST::IntType>(),
+                                    std::make_unique<AST::LocalAttribute>()));
 
     auto dst = std::make_unique<IR::VariableValue>(resultLabel);
     generateIRCopyInstruction(std::make_unique<IR::ConstantValue>(
@@ -908,9 +927,9 @@ IRGenerator::generateIRInstructionWithLogicalOr(
     auto resultLabel = generateIRResultLabel();
 
     // Add the result variable to the frontend symbol table with type int.
-    (*frontendSymbolTable)[resultLabel] =
-        std::make_pair(std::make_unique<AST::IntType>(),
-                       std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        resultLabel, std::make_pair(std::make_unique<AST::IntType>(),
+                                    std::make_unique<AST::LocalAttribute>()));
 
     auto dst = std::make_unique<IR::VariableValue>(resultLabel);
     generateIRCopyInstruction(std::make_unique<IR::ConstantValue>(
@@ -990,9 +1009,16 @@ IRGenerator::generateIRFunctionCallInstruction(
     auto tmpName = generateIRTemporary();
 
     // Look up the function's return type in the frontend symbol table.
-    auto *functionType =
-        (*frontendSymbolTable)[std::string(functionIdentifier)].first.get();
-    auto *functionTypePtr = dynamic_cast<AST::FunctionType *>(functionType);
+    const auto symbolIt =
+        frontendSymbolTable->find(std::string(functionIdentifier));
+    if (symbolIt == frontendSymbolTable->end()) {
+        throw std::logic_error(
+            "Function not found in symbol table in "
+            "generateIRFunctionCallInstruction in IRGenerator: " +
+            std::string(functionIdentifier));
+    }
+    const auto *functionTypePtr =
+        dynamic_cast<const AST::FunctionType *>(symbolIt->second.first.get());
     if (functionTypePtr == nullptr) {
         throw std::logic_error(
             "Function type not found in symbol table in "
@@ -1003,8 +1029,9 @@ IRGenerator::generateIRFunctionCallInstruction(
 
     // Add the temporary variable to the frontend symbol table with the type
     // of the function's return type and local attribute.
-    (*frontendSymbolTable)[tmpName] = std::make_pair(
-        cloneType(&returnType), std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        tmpName, std::make_pair(cloneType(&returnType),
+                                std::make_unique<AST::LocalAttribute>()));
 
     // Create a variable value for the temporary variable.
     auto dst = std::make_unique<IR::VariableValue>(tmpName);
@@ -1042,8 +1069,9 @@ std::unique_ptr<IR::VariableValue> IRGenerator::generateIRCastInstruction(
     auto dstName = generateIRTemporary();
     // Add the temporary variable to the frontend symbol table with the type
     // of the target type and local attribute.
-    (*frontendSymbolTable)[dstName] = std::make_pair(
-        cloneType(targetType), std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        dstName, std::make_pair(cloneType(targetType),
+                                std::make_unique<AST::LocalAttribute>()));
     // Create a variable value for the temporary variable.
     auto dst = std::make_unique<IR::VariableValue>(dstName);
 
@@ -1270,9 +1298,9 @@ IRGenerator::generateIRVariable(const AST::BinaryExpression *binaryExpr) {
 
     // Add the temporary variable to the frontend symbol table with the
     // appropriate type and local attribute.
-    (*frontendSymbolTable)[tmpName] =
-        std::make_pair(cloneType(binaryExpr->getExpType()),
-                       std::make_unique<AST::LocalAttribute>());
+    frontendSymbolTable->insert_or_assign(
+        tmpName, std::make_pair(cloneType(binaryExpr->getExpType()),
+                                std::make_unique<AST::LocalAttribute>()));
 
     // Create a variable value for the temporary variable and return it.
     return std::make_unique<IR::VariableValue>(tmpName);

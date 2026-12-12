@@ -876,10 +876,17 @@ void TypeCheckingPass::typeCheckFunctionDeclaration(
              declaration->getOptStorageClass()) != nullptr)) {
         global = false;
     }
-    if (frontendSymbolTable->contains(declaration->getIdentifier())) {
-        auto &oldDeclaration =
-            (*frontendSymbolTable)[declaration->getIdentifier()];
-        auto *oldType = oldDeclaration.first.get();
+    if (const auto symbolIt =
+            frontendSymbolTable->find(declaration->getIdentifier());
+        symbolIt != frontendSymbolTable->end()) {
+        const auto &oldDeclaration = symbolIt->second;
+        const auto *oldType = oldDeclaration.first.get();
+        if (oldType == nullptr) {
+            throw std::logic_error(
+                "Null type in symbol table in typeCheckFunctionDeclaration in "
+                "TypeCheckingPass: " +
+                declaration->getIdentifier());
+        }
         if (*oldType != *funType) {
             const auto &r = *oldType;
             const auto &r2 = *funType;
@@ -889,8 +896,15 @@ void TypeCheckingPass::typeCheckFunctionDeclaration(
                 std::string(typeid(r).name()) + " and " +
                 std::string(typeid(r2).name()));
         }
-        auto *oldFunctionAttribute =
-            dynamic_cast<FunctionAttribute *>(oldDeclaration.second.get());
+        const auto *oldFunctionAttribute =
+            dynamic_cast<const FunctionAttribute *>(
+                oldDeclaration.second.get());
+        if (oldFunctionAttribute == nullptr) {
+            throw std::logic_error(
+                "Missing FunctionAttribute in symbol table in "
+                "typeCheckFunctionDeclaration in TypeCheckingPass: " +
+                declaration->getIdentifier());
+        }
         alreadyDefined = oldFunctionAttribute->isDefined();
         if (alreadyDefined && hasBody) {
             throw std::logic_error(
@@ -911,8 +925,9 @@ void TypeCheckingPass::typeCheckFunctionDeclaration(
 
     auto attribute =
         std::make_unique<FunctionAttribute>(alreadyDefined || hasBody, global);
-    (*frontendSymbolTable)[declaration->getIdentifier()] = {
-        cloneType(funType), std::move(attribute)};
+    frontendSymbolTable->insert_or_assign(
+        declaration->getIdentifier(),
+        std::make_pair(cloneType(funType), std::move(attribute)));
 
     if (hasBody) {
         const auto &funcParameterTypes = funTypePtr->getParameterTypes();
@@ -923,15 +938,17 @@ void TypeCheckingPass::typeCheckFunctionDeclaration(
         for (size_t i = 0; i < parameterIdentifiers.size(); ++i) {
             // If the parameter type is available, use it.
             if (i < funcParameterTypes.size()) {
-                (*frontendSymbolTable)[parameterIdentifiers[i]] = {
-                    cloneType(funcParameterTypes[i].get()),
-                    std::make_unique<LocalAttribute>()};
+                frontendSymbolTable->insert_or_assign(
+                    parameterIdentifiers[i],
+                    std::make_pair(cloneType(funcParameterTypes[i].get()),
+                                   std::make_unique<LocalAttribute>()));
             }
             else {
                 // Otherwise, fallback to `IntType`.
-                (*frontendSymbolTable)[parameterIdentifiers[i]] = {
-                    std::make_unique<IntType>(),
-                    std::make_unique<LocalAttribute>()};
+                frontendSymbolTable->insert_or_assign(
+                    parameterIdentifiers[i],
+                    std::make_pair(std::make_unique<IntType>(),
+                                   std::make_unique<LocalAttribute>()));
             }
         }
         // Provide the enclosing function's name for the later type-checking of
@@ -1030,10 +1047,17 @@ void TypeCheckingPass::typeCheckFileScopeVariableDeclaration(
                    ((dynamic_cast<StaticStorageClass *>(
                         declaration->getOptStorageClass())) == nullptr));
 
-    if (frontendSymbolTable->contains(declaration->getIdentifier())) {
-        auto &oldDeclaration =
-            (*frontendSymbolTable)[declaration->getIdentifier()];
-        auto *oldType = oldDeclaration.first.get();
+    if (const auto symbolIt =
+            frontendSymbolTable->find(declaration->getIdentifier());
+        symbolIt != frontendSymbolTable->end()) {
+        const auto &oldDeclaration = symbolIt->second;
+        const auto *oldType = oldDeclaration.first.get();
+        if (oldType == nullptr) {
+            throw std::logic_error(
+                "Null type in symbol table in "
+                "typeCheckFileScopeVariableDeclaration in TypeCheckingPass: " +
+                declaration->getIdentifier());
+        }
         if (*oldType != *varType) {
             throw std::logic_error(
                 "Function redeclared as variable in "
@@ -1041,6 +1065,12 @@ void TypeCheckingPass::typeCheckFileScopeVariableDeclaration(
         }
         auto *oldStaticAttribute =
             dynamic_cast<StaticAttribute *>(oldDeclaration.second.get());
+        if (oldStaticAttribute == nullptr) {
+            throw std::logic_error(
+                "Missing StaticAttribute in symbol table in "
+                "typeCheckFileScopeVariableDeclaration in TypeCheckingPass: " +
+                declaration->getIdentifier());
+        }
         if ((declaration->getOptStorageClass() != nullptr) &&
             (dynamic_cast<ExternStorageClass *>(
                  declaration->getOptStorageClass()) != nullptr)) {
@@ -1072,8 +1102,9 @@ void TypeCheckingPass::typeCheckFileScopeVariableDeclaration(
     auto attribute =
         std::make_unique<StaticAttribute>(std::move(initialValue), global);
     // Store the corresponding variable type and attribute in the symbol table.
-    (*frontendSymbolTable)[declaration->getIdentifier()] = {
-        cloneType(varType), std::move(attribute)};
+    frontendSymbolTable->insert_or_assign(
+        declaration->getIdentifier(),
+        std::make_pair(cloneType(varType), std::move(attribute)));
 }
 
 void TypeCheckingPass::typeCheckLocalVariableDeclaration(
@@ -1094,10 +1125,17 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
                 "Initializer on local extern variable declaration in "
                 "typeCheckLocalVariableDeclaration in TypeCheckingPass");
         }
-        if (frontendSymbolTable->contains(declaration->getIdentifier())) {
-            auto &oldDeclaration =
-                (*frontendSymbolTable)[declaration->getIdentifier()];
-            auto *oldType = oldDeclaration.first.get();
+        if (const auto symbolIt =
+                frontendSymbolTable->find(declaration->getIdentifier());
+            symbolIt != frontendSymbolTable->end()) {
+            const auto &oldDeclaration = symbolIt->second;
+            const auto *oldType = oldDeclaration.first.get();
+            if (oldType == nullptr) {
+                throw std::logic_error(
+                    "Null type in symbol table in "
+                    "typeCheckLocalVariableDeclaration in TypeCheckingPass: " +
+                    declaration->getIdentifier());
+            }
             if (*oldType != *varType) {
                 throw std::logic_error(
                     "Function redeclared as variable in "
@@ -1107,8 +1145,9 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
         else {
             auto staticAttribute = std::make_unique<StaticAttribute>(
                 std::make_unique<NoInitializer>(), true);
-            (*frontendSymbolTable)[declaration->getIdentifier()] =
-                std::make_pair(cloneType(varType), std::move(staticAttribute));
+            frontendSymbolTable->insert_or_assign(
+                declaration->getIdentifier(),
+                std::make_pair(cloneType(varType), std::move(staticAttribute)));
         }
     }
     else if ((declaration->getOptStorageClass() != nullptr) &&
@@ -1180,13 +1219,15 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
         }
         auto staticAttribute =
             std::make_unique<StaticAttribute>(std::move(initialValue), false);
-        (*frontendSymbolTable)[declaration->getIdentifier()] =
-            std::make_pair(cloneType(varType), std::move(staticAttribute));
+        frontendSymbolTable->insert_or_assign(
+            declaration->getIdentifier(),
+            std::make_pair(cloneType(varType), std::move(staticAttribute)));
     }
     else {
         auto localAttribute = std::make_unique<LocalAttribute>();
-        (*frontendSymbolTable)[declaration->getIdentifier()] =
-            std::make_pair(cloneType(varType), std::move(localAttribute));
+        frontendSymbolTable->insert_or_assign(
+            declaration->getIdentifier(),
+            std::make_pair(cloneType(varType), std::move(localAttribute)));
         if (declaration->getOptInitializer() != nullptr) {
             auto *initializer = declaration->getOptInitializer();
             typeCheckExpression(initializer);
@@ -1249,16 +1290,28 @@ void TypeCheckingPass::typeCheckBlock(
 void TypeCheckingPass::typeCheckExpression(Expression *expression) {
     if (auto *functionCallExpression =
             dynamic_cast<FunctionCallExpression *>(expression)) {
-        auto *fType =
-            (*frontendSymbolTable)[functionCallExpression->getIdentifier()]
-                .first.get();
+        const auto symbolIt =
+            frontendSymbolTable->find(functionCallExpression->getIdentifier());
+        if (symbolIt == frontendSymbolTable->end()) {
+            throw std::logic_error("Function not found in symbol table in "
+                                   "typeCheckExpression in TypeCheckingPass: " +
+                                   functionCallExpression->getIdentifier());
+        }
+        const auto *fType = symbolIt->second.first.get();
         if (isArithmeticType(fType)) {
             throw std::logic_error("Function name used as variable in "
                                    "typeCheckExpression in TypeCheckingPass: " +
                                    functionCallExpression->getIdentifier());
         }
         else {
-            auto *functionType = dynamic_cast<FunctionType *>(fType);
+            const auto *functionType =
+                dynamic_cast<const FunctionType *>(fType);
+            if (functionType == nullptr) {
+                throw std::logic_error(
+                    "Non-function type in symbol table for function call in "
+                    "typeCheckExpression in TypeCheckingPass: " +
+                    functionCallExpression->getIdentifier());
+            }
             const auto &parameterTypes = functionType->getParameterTypes();
             const auto &arguments = functionCallExpression->getArguments();
             if (parameterTypes.size() != arguments.size()) {
@@ -1315,9 +1368,19 @@ void TypeCheckingPass::typeCheckExpression(Expression *expression) {
     }
     else if (auto *variableExpression =
                  dynamic_cast<VariableExpression *>(expression)) {
-        auto *variableType =
-            (*frontendSymbolTable)[variableExpression->getIdentifier()]
-                .first.get();
+        const auto symbolIt =
+            frontendSymbolTable->find(variableExpression->getIdentifier());
+        if (symbolIt == frontendSymbolTable->end()) {
+            throw std::logic_error("Variable not found in symbol table in "
+                                   "typeCheckExpression in TypeCheckingPass: " +
+                                   variableExpression->getIdentifier());
+        }
+        const auto *variableType = symbolIt->second.first.get();
+        if (variableType == nullptr) {
+            throw std::logic_error("Null type in symbol table in "
+                                   "typeCheckExpression in TypeCheckingPass: " +
+                                   variableExpression->getIdentifier());
+        }
         // If the variable is not an arithmetic type, it is of type function.
         if (!isArithmeticType(variableType)) {
             std::stringstream msg;
@@ -1413,10 +1476,16 @@ void TypeCheckingPass::typeCheckStatement(
         // value to that type.
         // Use the enclosing function's name to look up the enclosing function's
         // return type.
-        auto *functionType =
-            (*frontendSymbolTable)[enclosingFunctionIdentifier].first.get();
-        if (functionType == nullptr) {
+        const auto symbolIt =
+            frontendSymbolTable->find(enclosingFunctionIdentifier);
+        if (symbolIt == frontendSymbolTable->end()) {
             throw std::logic_error("Function not found in symbol table in "
+                                   "typeCheckStatement in TypeCheckingPass: " +
+                                   enclosingFunctionIdentifier);
+        }
+        const auto *functionType = symbolIt->second.first.get();
+        if (functionType == nullptr) {
+            throw std::logic_error("Null type in symbol table in "
                                    "typeCheckStatement in TypeCheckingPass: " +
                                    enclosingFunctionIdentifier);
         }
@@ -1425,7 +1494,14 @@ void TypeCheckingPass::typeCheckStatement(
                                    "typeCheckStatement in TypeCheckingPass: " +
                                    enclosingFunctionIdentifier);
         }
-        auto *returnType = dynamic_cast<FunctionType *>(functionType);
+        const auto *returnType =
+            dynamic_cast<const FunctionType *>(functionType);
+        if (returnType == nullptr) {
+            throw std::logic_error(
+                "Non-function type in symbol table for enclosing function in "
+                "typeCheckStatement in TypeCheckingPass: " +
+                enclosingFunctionIdentifier);
+        }
         if (returnStatement->getExpression() != nullptr) {
             typeCheckExpression(returnStatement->getExpression());
             returnStatement->setExpression(
