@@ -233,4 +233,16 @@ void PipelineStagesExecutors::codeEmissionExecutor(
     PrettyPrinters::emitAssemblyProgram(assemblyProgram, assemblyFileStream);
 
     assemblyFileStream.close();
+
+    // Check for any I/O errors that may have occurred during the writing of the
+    // assembly file, so that write or flush failures are caught immediately
+    // rather than silently passing a truncated `.s` file to the assembler.
+    // This covers both `failbit`/`badbit` set during writes that `close`
+    // preserves and `flush`/`close` failures triggered by `close` itself.
+    if (assemblyFileStream.fail()) {
+        std::stringstream msg;
+        msg << "Unable to write output file " << assemblyFileName
+            << " in codeEmissionExecutor in PipelineStagesExecutors";
+        throw std::ios_base::failure(msg.str());
+    }
 }
