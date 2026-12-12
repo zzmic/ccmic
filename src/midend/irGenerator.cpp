@@ -26,6 +26,25 @@
  */
 namespace {
 /**
+ * Return the dynamic type name of the active alternative held by a variant.
+ *
+ * @param variant The variant whose held alternative's type name to retrieve.
+ * @return The `typeid(...).name()` string of the active alternative, or
+ * `"valueless_by_exception"` if the variant holds no value.
+ */
+template <typename... Ts>
+std::string getVariantTypeName(const std::variant<Ts...> &variant) {
+    if (variant.valueless_by_exception()) {
+        return "valueless_by_exception";
+    }
+    return std::visit(
+        [](const auto &heldValue) {
+            return std::string(typeid(heldValue).name());
+        },
+        variant);
+}
+
+/**
  * Clone a type.
  *
  * @param type The type to clone.
@@ -674,7 +693,7 @@ std::unique_ptr<IR::Value> IRGenerator::generateIRInstruction(
             throw std::logic_error(
                 "Unsupported constant type in constant expression in "
                 "getConstantInVariant in ConstantExpression: " +
-                std::string(typeid(variantValue).name()));
+                getVariantTypeName(variantValue));
         }
     }
     else if (const auto *unaryExpr =

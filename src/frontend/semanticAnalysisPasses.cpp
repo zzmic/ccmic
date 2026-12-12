@@ -28,6 +28,38 @@
  */
 namespace {
 /**
+ * Return the dynamic type name of the active alternative held by a variant.
+ *
+ * @param variant The variant whose held alternative's type name to retrieve.
+ * @return The `typeid(...).name()` string of the active alternative, or
+ * `"valueless_by_exception"` if the variant holds no value.
+ */
+template <typename... Ts>
+std::string getVariantTypeName(const std::variant<Ts...> &variant) {
+    // A `std::variant` can become empty ("valueless") if a previous emplace or
+    // assignment threw an exception mid-transition. Calling `std::visit` on a
+    // valueless variant throws `std::bad_variant_access`. Because this helper
+    // is called while constructing an error message, returning
+    // "valueless_by_exception" avoids throwing a secondary exception from the
+    // diagnostic path.
+    if (variant.valueless_by_exception()) {
+        return "valueless_by_exception";
+    }
+    // `std::visit` inspects which alternative is currently active in variant at
+    // runtime and invokes the generic lambda with that concrete type (`const
+    // int &`, `const long &`, etc.). Inside the lambda, `heldValue` has the
+    // type of the stored alternative rather than the outer `std::variant<...>`
+    // wrapper, so `typeid(heldValue).name()` produces the active alternative's
+    // mangled type name (e.g. `i / l / j / m` under the Itanium ABI) instead of
+    // "trivially" printing `std::variant<...>`.
+    return std::visit(
+        [](const auto &heldValue) {
+            return std::string(typeid(heldValue).name());
+        },
+        variant);
+}
+
+/**
  * Clone a type.
  *
  * @param type The type to clone.
@@ -292,11 +324,10 @@ cloneInitialValue(const AST::InitialValue *initialValue) {
                 std::get<unsigned long>(value));
         }
         else {
-            const auto &r = *initialValue;
             throw std::logic_error(
                 "Unsupported initial value type in cloneInitialValue in "
                 "semanticAnalysisPasses: " +
-                std::string(typeid(r).name()));
+                getVariantTypeName(value));
         }
     }
     throw std::logic_error("Unsupported initial value type in "
@@ -778,11 +809,10 @@ std::unique_ptr<StaticInit> TypeCheckingPass::convertStaticConstantToStaticInit(
         numericValue = std::get<unsigned long>(variantValue);
     }
     else {
-        const auto &r = *constantExpression;
         throw std::logic_error(
             "Unsupported constant type in convertStaticConstantToStaticInit in "
             "semanticAnalysisPasses: " +
-            std::string(typeid(r).name()));
+            getVariantTypeName(variantValue));
     }
 
     if (*varType == IntType()) {
@@ -1000,7 +1030,7 @@ void TypeCheckingPass::typeCheckFileScopeVariableDeclaration(
             throw std::logic_error(
                 "Unsupported constant type in static initializer in "
                 "typeCheckFileScopeVariableDeclaration in TypeCheckingPass: " +
-                std::string(typeid(variantValue).name()));
+                getVariantTypeName(variantValue));
         }
 
         // Create the initial value with the appropriate target type.
@@ -1113,10 +1143,15 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
     VariableDeclaration *declaration) {
     auto *varType = declaration->getVarType();
     if (!isArithmeticType(varType)) {
+        std::string varTypeName = "nullptr";
+        if (varType != nullptr) {
+            const auto &r = *varType;
+            varTypeName = std::string(typeid(r).name());
+        }
         throw std::logic_error(
             "Unsupported variable type for local variables in "
             "typeCheckLocalVariableDeclaration in TypeCheckingPass: " +
-            std::string(typeid(varType).name()));
+            varTypeName);
     }
 
     if ((declaration->getOptStorageClass() != nullptr) &&
@@ -1184,7 +1219,7 @@ void TypeCheckingPass::typeCheckLocalVariableDeclaration(
                 throw std::logic_error(
                     "Unsupported constant type in static initializer in "
                     "typeCheckLocalVariableDeclaration in TypeCheckingPass: " +
-                    std::string(typeid(variantValue).name()));
+                    getVariantTypeName(variantValue));
             }
 
             // Create the initial value with the appropriate target type.
@@ -1700,9 +1735,14 @@ void LoopLabelingPass::labelBlock(Block *block, std::string_view label) {
             labelStatement(sBlockItem->getStatement(), label);
             continue;
         }
+        std::string blockItemType = "nullptr";
+        if (blockItem != nullptr) {
+            const auto &r = *blockItem;
+            blockItemType = std::string(typeid(r).name());
+        }
         throw std::logic_error("Unsupported block item type for loop labeling "
                                "in labelBlock in LoopLabelingPass: " +
-                               std::string(typeid(blockItem).name()));
+                               blockItemType);
     }
 }
 /*
