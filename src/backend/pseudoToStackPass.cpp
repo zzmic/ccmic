@@ -2,13 +2,31 @@
 #include "../utils/constants.h"
 #include "assembly.h"
 #include "backendSymbolTable.h"
-#include <cassert>
 #include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace {
+/**
+ * Throw if an operand is still a pseudo register after the pseudo-to-stack
+ * pass.
+ *
+ * @param operand The operand to check.
+ */
+void ensureNotPseudoRegister(const Assembly::Operand *operand) {
+    if (const auto *pseudoReg =
+            dynamic_cast<const Assembly::PseudoRegisterOperand *>(operand)) {
+        throw std::logic_error(
+            "Unreplaced pseudo register in "
+            "checkPseudoRegistersInFunctionDefinitionReplaced in "
+            "PseudoToStackPass: " +
+            pseudoReg->getPseudoRegister());
+    }
+}
+} // namespace
 
 namespace Assembly {
 void PseudoToStackPass::replacePseudoWithStackAndAssociateStackSize(
@@ -332,114 +350,74 @@ void PseudoToStackPass::replacePseudoWithStack(
 void PseudoToStackPass::checkPseudoRegistersInFunctionDefinitionReplaced(
     const Assembly::FunctionDefinition &functionDefinition) {
     for (const auto &instruction : functionDefinition.getFunctionBody()) {
-        if (auto *movInstruction =
-                dynamic_cast<MovInstruction *>(instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movInstruction->getSrc()));
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movInstruction->getDst()));
-            (void)movInstruction;
+        if (const auto *movInstruction =
+                dynamic_cast<const Assembly::MovInstruction *>(
+                    instruction.get())) {
+            ensureNotPseudoRegister(movInstruction->getSrc());
+            ensureNotPseudoRegister(movInstruction->getDst());
         }
-        else if (auto *movsxInstruction =
-                     dynamic_cast<Assembly::MovsxInstruction *>(
+        else if (const auto *movsxInstruction =
+                     dynamic_cast<const Assembly::MovsxInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movsxInstruction->getSrc()));
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movsxInstruction->getDst()));
-            (void)movsxInstruction;
+            ensureNotPseudoRegister(movsxInstruction->getSrc());
+            ensureNotPseudoRegister(movsxInstruction->getDst());
         }
-        else if (auto *movZeroExtendInstruction =
-                     dynamic_cast<Assembly::MovZeroExtendInstruction *>(
+        else if (const auto *movZeroExtendInstruction =
+                     dynamic_cast<const Assembly::MovZeroExtendInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movZeroExtendInstruction->getSrc()));
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                movZeroExtendInstruction->getDst()));
-            (void)movZeroExtendInstruction;
+            ensureNotPseudoRegister(movZeroExtendInstruction->getSrc());
+            ensureNotPseudoRegister(movZeroExtendInstruction->getDst());
         }
-        else if (auto *unaryInstruction =
-                     dynamic_cast<Assembly::UnaryInstruction *>(
+        else if (const auto *unaryInstruction =
+                     dynamic_cast<const Assembly::UnaryInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                unaryInstruction->getOperand()));
-            (void)unaryInstruction;
+            ensureNotPseudoRegister(unaryInstruction->getOperand());
         }
-        else if (auto *binaryInstruction =
-                     dynamic_cast<Assembly::BinaryInstruction *>(
+        else if (const auto *binaryInstruction =
+                     dynamic_cast<const Assembly::BinaryInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                binaryInstruction->getOperand1()));
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                binaryInstruction->getOperand2()));
-            (void)binaryInstruction;
+            ensureNotPseudoRegister(binaryInstruction->getOperand1());
+            ensureNotPseudoRegister(binaryInstruction->getOperand2());
         }
-        else if (auto *cmpInstruction =
-                     dynamic_cast<Assembly::CmpInstruction *>(
+        else if (const auto *cmpInstruction =
+                     dynamic_cast<const Assembly::CmpInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                cmpInstruction->getOperand1()));
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                cmpInstruction->getOperand2()));
-            (void)cmpInstruction;
+            ensureNotPseudoRegister(cmpInstruction->getOperand1());
+            ensureNotPseudoRegister(cmpInstruction->getOperand2());
         }
-        else if (auto *idivInstruction =
-                     dynamic_cast<Assembly::IdivInstruction *>(
+        else if (const auto *idivInstruction =
+                     dynamic_cast<const Assembly::IdivInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                idivInstruction->getOperand()));
-            (void)idivInstruction;
+            ensureNotPseudoRegister(idivInstruction->getOperand());
         }
-        else if (auto *divInstruction =
-                     dynamic_cast<Assembly::DivInstruction *>(
+        else if (const auto *divInstruction =
+                     dynamic_cast<const Assembly::DivInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                divInstruction->getOperand()));
-            (void)divInstruction;
+            ensureNotPseudoRegister(divInstruction->getOperand());
         }
-        else if (auto *setCCInstruction =
-                     dynamic_cast<Assembly::SetCCInstruction *>(
+        else if (const auto *setCCInstruction =
+                     dynamic_cast<const Assembly::SetCCInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                setCCInstruction->getOperand()));
-            (void)setCCInstruction;
+            ensureNotPseudoRegister(setCCInstruction->getOperand());
         }
-        else if (auto *pushInstruction =
-                     dynamic_cast<Assembly::PushInstruction *>(
+        else if (const auto *pushInstruction =
+                     dynamic_cast<const Assembly::PushInstruction *>(
                          instruction.get())) {
-            assert(!dynamic_cast<const Assembly::PseudoRegisterOperand *>(
-                pushInstruction->getOperand()));
-            (void)pushInstruction;
+            ensureNotPseudoRegister(pushInstruction->getOperand());
         }
-        else if (auto *retInstruction =
-                     dynamic_cast<Assembly::RetInstruction *>(
-                         instruction.get())) {
-            (void)retInstruction;
-        }
-        else if (auto *callInstruction =
-                     dynamic_cast<Assembly::CallInstruction *>(
-                         instruction.get())) {
-            (void)callInstruction;
-        }
-        else if (auto *cdqInstruction =
-                     dynamic_cast<Assembly::CdqInstruction *>(
-                         instruction.get())) {
-            (void)cdqInstruction;
-        }
-        else if (auto *jmpInstruction =
-                     dynamic_cast<Assembly::JmpInstruction *>(
-                         instruction.get())) {
-            (void)jmpInstruction;
-        }
-        else if (auto *jmpCCInstruction =
-                     dynamic_cast<Assembly::JmpCCInstruction *>(
-                         instruction.get())) {
-            (void)jmpCCInstruction;
-        }
-        else if (auto *labelInstruction =
-                     dynamic_cast<Assembly::LabelInstruction *>(
-                         instruction.get())) {
-            (void)labelInstruction;
+        else if ((dynamic_cast<const Assembly::RetInstruction *>(
+                      instruction.get()) != nullptr) ||
+                 (dynamic_cast<const Assembly::CallInstruction *>(
+                      instruction.get()) != nullptr) ||
+                 (dynamic_cast<const Assembly::CdqInstruction *>(
+                      instruction.get()) != nullptr) ||
+                 (dynamic_cast<const Assembly::JmpInstruction *>(
+                      instruction.get()) != nullptr) ||
+                 (dynamic_cast<const Assembly::JmpCCInstruction *>(
+                      instruction.get()) != nullptr) ||
+                 (dynamic_cast<const Assembly::LabelInstruction *>(
+                      instruction.get()) != nullptr)) {
+            // These instructions have no operands that can be pseudo registers.
         }
         else {
             const auto &r = *instruction;
