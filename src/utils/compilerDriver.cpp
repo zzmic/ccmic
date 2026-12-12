@@ -45,11 +45,18 @@ void runCommand(const std::vector<std::string> &args) {
         throw std::runtime_error("fork() failed");
     }
     if (pid == 0) {
-        // In the child process, execute the command.
-        // If `execvp` returns, it means there was an error.
+        // In the child process, run the command that replaces its process image
+        // with the target executable (e.g., `gcc`).
         execvp(argv[0], argv.data());
+        // If `execvp` returns, it means an error occurred while attempting to
+        // execute the target command, as a successful `execvp` call never
+        // returns.
         std::perror("execvp");
-        std::exit(EXIT_FAILURE);
+        // Terminate the child process with a failure status to indicate that
+        // the command could not be executed. Use `_exit` rather than
+        // `std::exit` so the child does not flush inherited stdio buffers or
+        // run `atexit` handlers or invoke any static destructors.
+        _exit(EXIT_FAILURE);
     }
 
     int status = 0;
